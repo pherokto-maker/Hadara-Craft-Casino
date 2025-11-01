@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>عرض الجولة | Hadara Casino</title>
+  <style>
+    body{background:#0b0f17;color:#e8eef9;font-family:system-ui,-apple-system,Segoe UI,Roboto;max-width:880px;margin:0 auto;padding:24px}
+    h1{font-size:28px;margin:8px 0}
+    .card{background:#111827;border:1px solid #1f2937;border-radius:14px;padding:16px;margin:12px 0}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .pill{background:#0f172a;border:1px solid #1e293b;border-radius:999px;padding:6px 12px}
+    .ok{color:#22c55e}.warn{color:#eab308}.bad{color:#ef4444}
+    .muted{color:#9ca3af}
+    .list li{margin:6px 0}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;}
+  </style>
+</head>
+<body>
+  <h1>🎲 عرض جولة Dice Duel</h1>
+  <div class="card">
+    <div class="row">
+      <div class="pill">معرّف الجولة: <span id="id" class="mono"></span></div>
+      <div class="pill">الحالة: <b id="status">-</b></div>
+      <div class="pill">العدّ التنازلي: <b id="countdown">—</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="pill">إجمالي الرهانات: <b id="pot">0</b> HCC</div>
+      <div class="pill">عمولة الكازينو: <b id="fee">0</b> HCC</div>
+      <div class="pill">الجائزة: <b id="prize">0</b> HCC</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>المشاركون</h3>
+    <ol id="players" class="list"></ol>
+  </div>
+
+  <div id="winnerCard" class="card" style="display:none">
+    <h3>🏆 الفائز</h3>
+    <div id="winner"></div>
+  </div>
+
+  <div id="fairCard" class="card" style="display:none">
+    <h3>🔎 الشفافية (بعد الانتهاء)</h3>
+    <div>serverSeedHash: <span id="ssh" class="mono"></span></div>
+    <div>serverSeed: <span id="ss" class="mono"></span></div>
+  </div>
+
+  <script>
+    const matchId = location.pathname.split('/').pop();
+    document.getElementById('id').textContent = matchId;
+
+    let remaining = 0;
+    setInterval(() => {
+      if (remaining > 0) remaining--;
+      document.getElementById('countdown').textContent = remaining > 0 ? (remaining + 's') : '—';
+    }, 1000);
+
+    async function refresh() {
+      try {
+        const res = await fetch(`/api/match/${matchId}`);
+        if (!res.ok) return;
+        const j = await res.json();
+        if (!j.ok) return;
+
+        document.getElementById('status').textContent = j.status;
+        document.getElementById('pot').textContent = j.pot ?? 0;
+        document.getElementById('fee').textContent = j.fee ?? 0;
+        document.getElementById('prize').textContent = j.prize ?? 0;
+
+        const $pl = document.getElementById('players');
+        $pl.innerHTML = '';
+        (j.players || []).forEach((p, idx) => {
+          const li = document.createElement('li');
+          li.innerHTML = `${idx+1}. <b>${p.tag}</b> — ${p.amount} HCC <span class="muted">(${Math.round((p.weight||0)*100)/100} وزن)</span>`;
+          $pl.appendChild(li);
+        });
+
+        const lastState = [...(j.events||[])].reverse().find(e => e.type === 'state');
+        if (lastState && lastState.data && typeof lastState.data.remaining === 'number') {
+          remaining = Math.max(0, lastState.data.remaining);
+        }
+
+        if (j.status === 'finished') {
+          document.getElementById('winnerCard').style.display = '';
+          document.getElementById('winner').textContent =
+            j.winner ? `${j.winner.tag} فاز بالجائزة 🎁` : '—';
+          document.getElementById('fairCard').style.display = '';
+          document.getElementById('ssh').textContent = j.serverSeedHash || '';
+          document.getElementById('ss').textContent = j.serverSeed || '';
+        }
+      } catch (e) {}
+    }
+
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>
